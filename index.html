@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2b2119">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Chopping Wood</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪓</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,600;0,700;1,400&family=Pirata+One&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ───────────── Sign in ───────────── -->
+  <section id="auth" class="auth" hidden>
+    <form id="authForm" class="parchment auth-card">
+      <div class="auth-runes" aria-hidden="true">ᚲᚺᛟᛈᛈᛁᛜ ᚹᛟᛟᛞ</div>
+      <h1>Chopping Wood</h1>
+      <p class="auth-sub">Chop your tasks. Warm your hearth.</p>
+      <label>Email <input type="email" name="email" autocomplete="email" required></label>
+      <label>Password <input type="password" name="password" autocomplete="current-password" minlength="6" required></label>
+      <p id="authMsg" class="auth-msg" role="status"></p>
+      <button type="submit" class="btn primary" id="authSubmit">Sign in</button>
+      <div class="auth-links">
+        <button type="button" class="link" id="authToggle">New here? Create an account</button>
+        <button type="button" class="link" id="authForgot">Forgot password?</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ───────────── App ───────────── -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-rune" aria-hidden="true"></span>Chopping Wood</div>
+      <nav class="tabs" aria-label="Views">
+        <button data-view="today" class="active"><span aria-hidden="true">🪓 </span> Today</button>
+        <button data-view="calendar"><span aria-hidden="true">📅 </span> Calendar</button>
+        <button data-view="chronicle"><span aria-hidden="true">📜 </span> Chronicle</button>
+      </nav>
+      <div class="user">
+        <span id="userEmail"></span>
+        <button id="signOut" class="btn ghost small">Sign out</button>
+      </div>
+    </header>
+    <div id="demoBanner" class="demo-banner" hidden>
+      Demo mode: tasks are saved in this browser only. Add your Supabase keys in <code>js/config.js</code> to sync across devices.
+    </div>
+
+    <main>
+      <!-- Today -->
+      <section id="view-today" class="view">
+        <div class="today-grid">
+          <div class="scene-col">
+            <div id="scene" class="scene"></div>
+            <p id="sceneCaption" class="scene-caption"></p>
+          </div>
+          <div class="scroll">
+            <div class="scroll-rod" aria-hidden="true"></div>
+            <div class="scroll-body">
+              <h2 class="scroll-title" id="scrollTitle">Today's Tasks</h2>
+              <div class="scroll-date" id="scrollDate"></div>
+              <ul id="todayList" class="deeds"></ul>
+              <div id="todayEmpty" class="scroll-empty"></div>
+              <form id="quickAdd" class="quick-add" autocomplete="off">
+                <input name="title" placeholder="Add a task for today…" aria-label="New task for today" maxlength="200">
+                <button type="submit" class="btn primary icon" aria-label="Add task">+</button>
+                <button type="button" class="btn ghost icon" id="moreAdd" aria-label="Add with date, time and repeat" title="Date, time & repeat">⋯</button>
+              </form>
+            </div>
+            <div class="scroll-rod" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Calendar -->
+      <section id="view-calendar" class="view" hidden>
+        <div class="panel parchment">
+          <div class="period-nav">
+            <button class="btn ghost icon" id="calPrev" aria-label="Previous month">‹</button>
+            <h2 id="calLabel"></h2>
+            <button class="btn ghost icon" id="calNext" aria-label="Next month">›</button>
+            <button class="btn ghost small" id="calToday">Today</button>
+          </div>
+          <div id="calGrid" class="cal-grid"></div>
+        </div>
+        <div class="panel parchment" id="calDay"></div>
+      </section>
+
+      <!-- Chronicle -->
+      <section id="view-chronicle" class="view" hidden>
+        <div class="panel parchment">
+          <div class="seg" role="tablist" id="chronSeg">
+            <button data-period="day">Day</button>
+            <button data-period="week" class="active">Week</button>
+            <button data-period="month">Month</button>
+            <button data-period="year">Year</button>
+          </div>
+          <div class="period-nav">
+            <button class="btn ghost icon" id="chronPrev" aria-label="Previous">‹</button>
+            <h2 id="chronLabel"></h2>
+            <button class="btn ghost icon" id="chronNext" aria-label="Next">›</button>
+            <button class="btn ghost small" id="chronToday">Now</button>
+          </div>
+          <div id="chronBody"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / edit task -->
+  <dialog id="taskSheet" class="sheet">
+    <form id="taskForm" method="dialog" class="parchment sheet-body">
+      <h2 id="taskSheetTitle">New task</h2>
+      <label>What needs doing?
+        <input name="title" required maxlength="200" placeholder="e.g. Sharpen the axe">
+      </label>
+      <div class="field">
+        <span class="field-label">Due</span>
+        <div class="chips" id="dateChips">
+          <button type="button" data-when="0">Today</button>
+          <button type="button" data-when="1">Tomorrow</button>
+          <input type="date" name="due_date" required aria-label="Due date">
+        </div>
+      </div>
+      <label><span>By what time? <span class="opt">(optional)</span></span>
+        <input type="time" name="due_time">
+      </label>
+      <div class="field">
+        <span class="field-label">Repeat</span>
+        <div class="chips" id="repeatChips">
+          <label><input type="radio" name="recurrence" value="none" checked><span>Never</span></label>
+          <label><input type="radio" name="recurrence" value="daily"><span>Daily</span></label>
+          <label><input type="radio" name="recurrence" value="weekdays"><span>Weekdays</span></label>
+          <label><input type="radio" name="recurrence" value="weekly"><span>Weekly</span></label>
+          <label><input type="radio" name="recurrence" value="monthly"><span>Monthly</span></label>
+        </div>
+      </div>
+      <div class="field" id="weekdayField" hidden>
+        <span class="field-label">On</span>
+        <div class="chips days" id="weekdayChips"></div>
+      </div>
+      <label id="untilField" hidden><span>Until <span class="opt">(optional)</span></span>
+        <input type="date" name="repeat_until">
+      </label>
+      <div class="sheet-actions">
+        <button type="button" class="btn danger" id="taskDelete" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="taskCancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Today's saga (click the fire) -->
+  <dialog id="sagaSheet" class="sheet">
+    <div class="parchment sheet-body">
+      <h2>Today's Tasks</h2>
+      <p id="sagaSub" class="muted"></p>
+      <ul id="sagaList" class="saga-list"></ul>
+      <div class="sheet-actions"><span class="spacer"></span><button class="btn primary" id="sagaClose">Close</button></div>
+    </div>
+  </dialog>
+
+  <!-- Yes / no confirmation (undo a chop, delete a task) -->
+  <dialog id="confirmSheet" class="sheet confirm-sheet" aria-labelledby="confirmTitle">
+    <div class="parchment sheet-body">
+      <div class="confirm-icon" id="confirmIcon" aria-hidden="true">🪓</div>
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmMsg" class="confirm-msg"></p>
+      <div class="sheet-actions confirm-actions">
+        <button type="button" class="btn ghost" id="confirmNo">No</button>
+        <button type="button" class="btn primary" id="confirmYes">Yes</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="js/app.js?v=2"></script>
+</body>
+</html>
