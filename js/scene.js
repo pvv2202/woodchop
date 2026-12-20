@@ -269,7 +269,7 @@ export function renderSceneSVG(state, count = 3) {
 // embers, and optionally shoulder, zzz, smoke, steam, and a "tap the fire" hint.
 // A missing file falls back to the built-in art for that scene.
 // Bump when you replace the art, so browsers that cached the old files fetch the new ones.
-const ART_VERSION = 6;
+const ART_VERSION = 7;
 const ART_FILES = { work: 'outside-work.svg', idle: 'outside-idle.svg', fire: 'inside-fire.svg', rest: 'inside-rest.svg' };
 const LABELS = {
   work: 'The viking stands ready with his axe',

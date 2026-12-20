@@ -148,11 +148,11 @@ main { max-width: 1180px; margin: 0 auto; padding: 1.4rem 1rem 2rem; }
 
 /* ── The dog ── */
 .dog-body { transform-box: fill-box; transform-origin: 50% 100%; animation: dog-breathe 2.4s ease-in-out infinite; }
-@keyframes dog-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.025); } }
+@keyframes dog-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.008, 1.02); } }
 .dog-head { transform-box: fill-box; transform-origin: 70% 90%; animation: dog-tilt 11s ease-in-out infinite; }
-@keyframes dog-tilt { 0%, 78%, 100% { transform: rotate(0); } 82%, 90% { transform: rotate(-11deg); } 94% { transform: rotate(2deg); } }
+@keyframes dog-tilt { 0%, 78%, 100% { transform: rotate(0); } 83%, 91% { transform: rotate(-6deg); } 95% { transform: rotate(1deg); } }
 .dog-tail { transform-box: fill-box; transform-origin: 5% 60%; animation: dog-wag 6s ease-in-out infinite; }
-@keyframes dog-wag { 0%, 70%, 100% { transform: rotate(0); } 73%, 79%, 85% { transform: rotate(-22deg); } 76%, 82% { transform: rotate(14deg); } }
+@keyframes dog-wag { 0%, 70%, 100% { transform: rotate(0); } 73%, 79%, 85% { transform: rotate(-14deg); } 76%, 82% { transform: rotate(9deg); } }
 .dog-eye { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; }
 
 /* ── A breezy day: ambient motion on the scene layers ── */
