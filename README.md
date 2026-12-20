@@ -69,6 +69,8 @@ What the app looks for, by layer name:
 - `pile`: put a few log instances in a row; the app reads their size and spacing and builds the pile from the first one.
 - `fire` (clickable in inside-fire), `flames` (each child flickers), `glow`, `embers`, and optionally `zzz`, `smoke`, `steam`, plus a `tap the fire` hint.
 
+**The dog** is `art/figma/dog.svg`, drawn on its own and placed by the app: lying behind the viking outside, in front of the chair inside. He's drawn at 0.68 scale (`DOG_SCALE` in js/scene.js), sized for a 6'0" viking, anchored at the bottom middle of the file, 4 units up. Keep the layer names `dog-head` (tilts), `dog-body` (breathes), `dog-tail` (wiggles) and `dog-eye` (blinks). To place him by hand in a scene instead, add a layer named `dog` there and the app leaves that scene alone.
+
 `art/current/` has the four built-in scenes as SVG files (400 × 260), with named layers:
 
 | File | Scene |

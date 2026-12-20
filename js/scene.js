@@ -269,7 +269,7 @@ export function renderSceneSVG(state, count = 3) {
 // embers, and optionally shoulder, zzz, smoke, steam, and a "tap the fire" hint.
 // A missing file falls back to the built-in art for that scene.
 // Bump when you replace the art, so browsers that cached the old files fetch the new ones.
-const ART_VERSION = 3;
+const ART_VERSION = 6;
 const ART_FILES = { work: 'outside-work.svg', idle: 'outside-idle.svg', fire: 'inside-fire.svg', rest: 'inside-rest.svg' };
 const LABELS = {
   work: 'The viking stands ready with his axe',
@@ -308,6 +308,11 @@ function measure(text) {
       tpl.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
       g.pile = { x0: Math.min(...bottomRow), baseY, r, sp: Math.max(sp, r), tpl: tpl.outerHTML, cx: first.b.x + first.b.width / 2, cy: first.b.y + first.b.height / 2 };
     }
+    const extent = (el) => { if (!el) return null; const b = el.getBBox(); return { x: b.x, y: b.y, r: b.x + b.width, b: b.y + b.height }; };
+    g.viking = extent(byId(svg, 'vikingStanding') || byId(svg, 'vikingSitting'));
+    g.vikingKind = byId(svg, 'vikingStanding') ? 'standing' : byId(svg, 'vikingSitting') ? 'sitting' : null;
+    g.chair = extent(byId(svg, 'chair'));
+    g.blockBox = extent(byId(svg, 'chopping-block'));
     const block = byId(svg, 'chopping-block');
     if (block) { const b = block.getBBox(); g.block = { x: b.x + b.width / 2, y: b.y + Math.min(5, b.height * 0.15) }; }
     const arm = byId(svg, 'axeArm');
@@ -345,6 +350,7 @@ async function loadArt() {
     text = text.replace(/id="scene"/g, 'id="scene-art"'); // the page already has a #scene
     try { out[state] = { text, geo: measure(text) }; } catch (e) { console.warn('Could not use', file, e); }
   }));
+  out.dog = dogArt(await fetchText(new URL('dog.svg?v=' + ART_VERSION, base)));
   return out;
 }
 
@@ -465,6 +471,55 @@ function horn() {
     <ellipse cx="10.15" cy="-13.75" rx="3.9" ry="1.1" transform="rotate(39 10.15 -13.75)" fill="#3a271b"/>
     <circle cx="-13.2" cy="-3.9" r="1.3" fill="#d4ad55"/>
     <path d="M-1 -6.5 Q4 -9 8 -14" stroke="#fff" stroke-width=".7" fill="none" opacity=".45"/>`;
+}
+
+// ── The dog: art/figma/dog.svg, a black tri Australian Shepherd lying down, facing left. ──
+// Its layers become classes (the page shows several scenes, so ids would clash) and it is
+// anchored at the bottom middle of its viewBox, 4 units up (the ground line).
+// dog.svg units to scene units. The standing viking is ~103 units without his horns, so a 6'0" man
+// is ~1.4 units an inch; an Aussie lying with his head up is ~22" tall and ~34" long at this scale.
+const DOG_SCALE = 0.68;
+function dogArt(text) {
+  if (!text || !text.includes('<svg')) return null;
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const root = doc.querySelector('svg');
+  if (!root || doc.querySelector('parsererror')) return null;
+  const vb = (root.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || vb.some(isNaN)) return null;
+  root.querySelectorAll('[id]').forEach((el) => {
+    if (/^dog-/.test(el.id)) el.classList.add(el.id);
+    el.removeAttribute('id');
+  });
+  const scale = DOG_SCALE;
+  const ax = vb[0] + vb[2] / 2, ay = vb[1] + vb[3] - 4; // feet sit 4 units above the bottom edge
+  return { markup: root.innerHTML, scale, ax, ay };
+}
+
+// Places the dog: inside, on the floor in front of the chair under the hide; outside, just behind the viking.
+function placeDog(svg, geo, inside, art) {
+  if (byId(svg, 'dog') || !art) return; // you drew your own, or dog.svg is missing
+  const v = geo?.viking;
+  if (!v) return;
+  const body = (x, y) => `<g transform="translate(${x},${y}) scale(${art.scale}) translate(${-art.ax},${-art.ay})">${art.markup}</g>`;
+  const dog = document.createElementNS(ns, 'g');
+  dog.id = 'dog';
+  let x, y;
+  const viking = byId(svg, 'vikingStanding') || byId(svg, 'vikingSitting');
+  if (inside) {
+    const c = geo.chair || { r: v.r, b: v.b };
+    x = c.r + 24; y = c.b + 1;
+    dog.innerHTML = body(x, y);
+    // In front of the chair: drawn after the viking and his arm.
+    let last = viking; while (last?.nextElementSibling && ['arm', 'axeArm'].includes(last.nextElementSibling.id)) last = last.nextElementSibling;
+    (last || svg.querySelector('#fx'))?.after(dog);
+  } else {
+    // Behind the viking (he faces left, so his back is to the right).
+    const blk = geo.blockBox;
+    const right = geo.vikingKind === 'sitting' && blk ? Math.max(v.r, blk.r) : v.r;
+    x = right + 26; y = blk ? blk.b - 3 : v.b + 1;
+    dog.innerHTML = body(x, y);
+    viking ? viking.before(dog) : svg.querySelector('#fx')?.before(dog);
+  }
 }
 
 function decorate(svg, lit) {
@@ -714,6 +769,7 @@ export function createScene(container, { onFireClick } = {}) {
     if (svgEl && a) {
       if (state === 'work' || state === 'idle') lightWindows(svgEl);
       else decorate(svgEl, state === 'fire');
+      placeDog(svgEl, a.geo, state === 'fire' || state === 'rest', art.dog);
     }
     if (svgEl && !reduceMotion) addLife(svgEl);
     scheduleVisitors(true);
