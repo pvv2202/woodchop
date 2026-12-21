@@ -653,8 +653,8 @@ function sendBirds(svg) {
 }
 
 function sendRabbit(svg) {
-  const after = byId(svg, 'ground');
-  if (!after) return;
+  const ground = byId(svg, 'ground');
+  if (!ground) return;
   const ltr = Math.random() < 0.5;
   const y = rand(248, 254);
   const r = document.createElementNS(ns, 'g');
@@ -669,7 +669,10 @@ function sendRabbit(svg) {
     <circle cx="-7.6" cy="-9.6" r=".8" fill="#2a1d14"/>
     <circle cx="-9.4" cy="-8.4" r=".6" fill="#c48a86"/>
   </g></g>`;
-  after.after(r);
+  // Last in the scene's outermost group: in front of the block, pile, cabin, viking and dog.
+  let top = ground;
+  while (top.parentNode && top.parentNode !== svg) top = top.parentNode;
+  if (top === ground) svg.insertBefore(r, byId(svg, 'fx')); else top.append(r);
   const [x0, x1] = ltr ? [-20, 420] : [420, -20];
   const mid = rand(0.35, 0.6);
   // Hops partway, stops for a nibble, then carries on.
