@@ -246,6 +246,11 @@ main { max-width: 1180px; margin: 0 auto; padding: 1.4rem 1rem 2rem; }
 }
 .quick-add input:focus { outline: none; border-bottom-color: var(--ember); background: rgba(255,255,255,.55); }
 
+/* Undated tasks, below today's */
+.eventual { margin-top: 1.6rem; padding-top: 1rem; border-top: 2px solid var(--parch-edge); }
+.eventual h3 { font-size: 1.45rem; text-align: center; color: var(--blood); }
+.eventual-note { margin: 0 0 .4rem; text-align: center; color: var(--ink-soft); font-style: italic; font-size: .9rem; }
+
 /* ───────── Panels (calendar / chronicle) ───────── */
 .view > .panel { padding: 1.2rem; margin-bottom: 1.2rem; }
 .period-nav { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; }

@@ -30,6 +30,7 @@ export const fmtClock = (iso) => new Date(iso).toLocaleTimeString(undefined, { h
 
 // Does a task (one-off or repeating) fall on the given day?
 export function occursOn(t, s) {
+  if (!t.due_date) return false; // undated tasks don't belong to any day
   if (s < t.due_date) return false;
   if (t.repeat_until && s > t.repeat_until) return false;
   switch (t.recurrence) {

@@ -26,7 +26,12 @@ function toast(msg, ms = 2600) {
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, ms);
 }
-function fail(e) { console.error(e); toast(e?.message || 'Something went wrong'); }
+function fail(e) {
+  console.error(e);
+  // The database was set up before tasks could go undated: supabase/schema.sql has the one-line fix.
+  if (e?.code === '23502' && /due_date/.test(e.message)) { toast('Your database needs a small update before it can save tasks with no date. See supabase/schema.sql.', 7000); return; }
+  toast(e?.message || 'Something went wrong');
+}
 
 const byTime = (a, b) => (a.task.due_time || '99:99').localeCompare(b.task.due_time || '99:99') || a.task.title.localeCompare(b.task.title);
 
@@ -36,6 +41,7 @@ function deedMeta(item) {
   const rep = D.describeRepeat(item.task);
   if (rep) bits.push('↻ ' + rep);
   if (item.overdue) bits.push('overdue · ' + D.fmt(item.date, { month: 'short', day: 'numeric' }));
+  if (!item.task.due_date && item.done) bits.push('eventually');
   if (item.late) bits.push('from ' + D.fmt(item.date, { month: 'short', day: 'numeric' }));
   return bits.join(' · ');
 }
@@ -67,19 +73,20 @@ async function loadToday() {
   for (const task of S.tasks) {
     if (D.occursOn(task, t)) {
       items.push({ task, date: t, done: occ.some((c) => c.task_id === task.id) });
-    } else if (task.recurrence === 'none' && task.due_date < t && !task.done) {
+    } else if (task.due_date && task.recurrence === 'none' && task.due_date < t && !task.done) {
       items.push({ task, date: task.due_date, done: false, overdue: true });
     }
   }
-  // Things finished today that were due on another day (e.g. overdue ones).
+  // Things finished today that weren't due today: overdue ones, and undated ones.
   for (const c of doneToday) {
-    if (c.occurrence_date !== t) {
-      const task = S.tasks.find((x) => x.id === c.task_id);
-      if (task) items.push({ task, date: c.occurrence_date, done: true, late: true }); // skip tasks that were deleted
-    }
+    if (items.some((i) => i.task.id === c.task_id && i.date === c.occurrence_date)) continue;
+    const task = S.tasks.find((x) => x.id === c.task_id);
+    items.push({ task, date: c.occurrence_date, done: true, late: c.occurrence_date !== t });
   }
   items.sort((a, b) => (a.done - b.done) || byTime(a, b));
-  return { date: t, items, doneToday, flag };
+  // Undated tasks wait in their own list. They never keep the day from being finished.
+  const eventual = S.tasks.filter((x) => !x.due_date && !x.done).map((task) => ({ task, date: t, done: false }));
+  return { date: t, items, eventual, doneToday, flag };
 }
 
 function todayState(d) {
@@ -108,6 +115,7 @@ async function renderToday() {
   $('#scrollDate').textContent = D.fmt(d.date, { weekday: 'long', month: 'long', day: 'numeric' });
   $('#scrollTitle').textContent = state === 'fire' ? 'Tasks Done' : state === 'rest' ? 'A Day of Rest' : "Today's Tasks";
   $('#todayList').innerHTML = d.items.map(deedHTML).join('');
+  $('#eventualList').innerHTML = d.eventual.map(deedHTML).join('');
 
   const empty = $('#todayEmpty');
   if (state === 'idle') {
@@ -131,7 +139,7 @@ async function toggleTodayItem(item, li) {
     if (item.done) {
       const ok = await ask({
         icon: '🪵', title: 'Un-chop this task?',
-        message: `<strong>${esc(item.task.title)}</strong> goes back on today's list and its log comes off the pile.`,
+        message: `<strong>${esc(item.task.title)}</strong> goes back on ${item.task.due_date ? "today's" : 'the Eventually'} list and its log comes off the pile.`,
         yes: 'Yes, un-chop', no: 'No, keep it done',
       });
       if (!ok) return;
@@ -142,7 +150,12 @@ async function toggleTodayItem(item, li) {
       li.classList.add('chopping');
       const save = S.store.complete(item.task, item.date);
       if (window.matchMedia('(max-width: 820px)').matches) $('#scene').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      await Promise.all([save, scene.chop(item.task.title)]);
+      // An undated task can be chopped after the day is done, so call him back outside first.
+      const swing = async () => {
+        if (scene.state !== 'work') await scene.setState('work', S.today.doneToday.length);
+        await scene.chop(item.task.title);
+      };
+      await Promise.all([save, swing()]);
       if (item.task.recurrence === 'none') item.task.done = true;
       li.classList.remove('chopping');
       await renderToday();
@@ -185,6 +198,12 @@ function showSaga() {
 }
 
 // ─────────────────────────── Calendar ───────────────────────────
+// A day's tasks. Undated ones appear only on the day they were chopped.
+function calItems(day, done) {
+  return S.tasks.map((task) => ({ task, date: day, done: done.has(task.id + '|' + day) }))
+    .filter((i) => (i.task.due_date ? D.occursOn(i.task, day) : i.done));
+}
+
 async function renderCalendar() {
   const m = S.cal.month;
   const start = D.startOfWeek(m);
@@ -196,7 +215,7 @@ async function renderCalendar() {
   $('#calLabel').textContent = D.fmt(m, { month: 'long', year: 'numeric' });
   let html = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w) => `<div class="cal-wd">${w}</div>`).join('');
   for (const day of D.range(start, end)) {
-    const items = S.tasks.filter((x) => D.occursOn(x, day)).map((task) => ({ task, done: done.has(task.id + '|' + day) }));
+    const items = calItems(day, done);
     items.sort(byTime);
     const cls = ['cal-day', day.slice(0, 7) !== m.slice(0, 7) && 'other', day === t && 'today', day === S.cal.selected && 'selected', day < t && 'past'].filter(Boolean).join(' ');
     const pills = items.slice(0, 3).map((i) => `<span class="pill ${i.done ? 'done' : ''}">${esc(i.task.title)}</span>`).join('');
@@ -211,8 +230,7 @@ async function renderCalendar() {
 
 function renderCalDay(doneSet) {
   const day = S.cal.selected;
-  const items = S.tasks.filter((x) => D.occursOn(x, day))
-    .map((task) => ({ task, date: day, done: doneSet.has(task.id + '|' + day) }))
+  const items = calItems(day, doneSet)
     .sort((a, b) => (a.done - b.done) || byTime(a, b));
   S.calItems = items;
   $('#calDay').innerHTML = `
@@ -334,12 +352,12 @@ function openTaskSheet({ task = null, date = D.today(), title = '' } = {}) {
   f.reset();
   $('#taskSheetTitle').textContent = task ? 'Edit task' : 'New task';
   f.title.value = task ? task.title : title;
-  f.due_date.value = task ? task.due_date : date;
+  f.due_date.value = (task ? task.due_date : date) || '';
   f.due_time.value = task?.due_time || '';
   f.repeat_until.value = task?.repeat_until || '';
   const rec = task?.recurrence || 'none';
   f.querySelector(`input[name=recurrence][value=${rec}]`).checked = true;
-  const days = task?.repeat_days?.length ? task.repeat_days : [D.dow(f.due_date.value)];
+  const days = task?.repeat_days?.length ? task.repeat_days : [D.dow(f.due_date.value || D.today())];
   $('#weekdayChips').innerHTML = WD.map((w, i) => `<label><input type="checkbox" name="wd" value="${i}" ${days.includes(i) ? 'checked' : ''}><span aria-label="${WD_LONG[i]}">${w}</span></label>`).join('');
   $('#taskDelete').hidden = !task;
   syncSheet();
@@ -347,28 +365,36 @@ function openTaskSheet({ task = null, date = D.today(), title = '' } = {}) {
   if (!task) setTimeout(() => f.title.focus(), 50);
 }
 
+// The day a quick-pick button stands for; "No date" is blank.
+const chipDate = (b, from) => (b.dataset.when === '' ? '' : D.addDays(from, Number(b.dataset.when)));
+
 function syncSheet() {
   const f = $('#taskForm');
   const rec = f.querySelector('input[name=recurrence]:checked').value;
-  $('#weekdayField').hidden = rec !== 'weekly';
-  $('#untilField').hidden = rec === 'none';
+  const dated = !!f.due_date.value;
+  // A time or a repeat only makes sense once there's a date.
+  $('#timeField').hidden = $('#repeatField').hidden = !dated;
+  $('#noDateHint').hidden = dated;
+  $('#weekdayField').hidden = !dated || rec !== 'weekly';
+  $('#untilField').hidden = !dated || rec === 'none';
   const t = D.today();
-  $$('#dateChips button').forEach((b) => b.classList.toggle('active', f.due_date.value === D.addDays(t, Number(b.dataset.when))));
+  $$('#dateChips button').forEach((b) => b.classList.toggle('active', f.due_date.value === chipDate(b, t)));
 }
 
 async function saveTask(e) {
   e.preventDefault();
   const f = $('#taskForm');
-  const recurrence = f.querySelector('input[name=recurrence]:checked').value;
+  const due = f.due_date.value || null; // no date: an "Eventually" task
+  const recurrence = due ? f.querySelector('input[name=recurrence]:checked').value : 'none';
   const data = {
     title: f.title.value.trim(),
-    due_date: f.due_date.value,
-    due_time: f.due_time.value || null,
+    due_date: due,
+    due_time: (due && f.due_time.value) || null,
     recurrence,
     repeat_days: recurrence === 'weekly' ? $$('input[name=wd]:checked', f).map((x) => Number(x.value)) : [],
     repeat_until: recurrence !== 'none' && f.repeat_until.value ? f.repeat_until.value : null,
   };
-  if (!data.title || !data.due_date) return;
+  if (!data.title) return;
   try {
     if (editing) await S.store.updateTask(editing.id, data);
     else await S.store.addTask(data);
@@ -421,22 +447,26 @@ function bindUI() {
   $$('.tabs button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
   // Today
-  $('#quickAdd').addEventListener('submit', async (e) => {
+  const quickAdd = (due) => async (e) => {
     e.preventDefault();
     const input = e.target.title;
     const title = input.value.trim();
-    if (!title) { openTaskSheet(); return; }
+    if (!title) { openTaskSheet({ date: due() }); return; }
     input.value = '';
-    try { await S.store.addTask({ title, due_date: D.today(), due_time: null, recurrence: 'none', repeat_days: [], repeat_until: null }); await refreshTasks(); }
+    try { await S.store.addTask({ title, due_date: due(), due_time: null, recurrence: 'none', repeat_days: [], repeat_until: null }); await refreshTasks(); }
     catch (err) { fail(err); input.value = title; }
-  });
+  };
+  $('#quickAdd').addEventListener('submit', quickAdd(() => D.today()));
+  $('#eventualAdd').addEventListener('submit', quickAdd(() => null));
   $('#moreAdd').addEventListener('click', () => { const i = $('#quickAdd').title; openTaskSheet({ title: i.value.trim() }); i.value = ''; });
-  $('#todayList').addEventListener('click', (e) => {
+  const onList = (key) => (e) => {
     const btn = e.target.closest('button[data-act]'); if (!btn) return;
-    const li = btn.closest('li'); const item = S.today.items[Number(li.dataset.i)];
+    const li = btn.closest('li'); const item = S.today[key][Number(li.dataset.i)];
     if (btn.dataset.act === 'toggle') toggleTodayItem(item, li);
     if (btn.dataset.act === 'edit' && !item.task.missing) openTaskSheet({ task: item.task });
-  });
+  };
+  $('#todayList').addEventListener('click', onList('items'));
+  $('#eventualList').addEventListener('click', onList('eventual'));
   $('#todayEmpty').addEventListener('click', async (e) => {
     const act = e.target.closest('button')?.dataset.act;
     try {
@@ -492,7 +522,7 @@ function bindUI() {
   $('#taskForm').addEventListener('change', syncSheet);
   $('#dateChips').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    $('#taskForm').due_date.value = D.addDays(D.today(), Number(b.dataset.when)); syncSheet();
+    $('#taskForm').due_date.value = chipDate(b, D.today()); syncSheet();
   });
   $('#taskCancel').addEventListener('click', () => $('#taskSheet').close());
   $('#taskDelete').addEventListener('click', deleteTask);

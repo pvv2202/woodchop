@@ -8,7 +8,7 @@ create table if not exists public.tasks (
   id           uuid primary key default gen_random_uuid(),
   user_id      uuid not null default auth.uid() references auth.users on delete cascade,
   title        text not null check (char_length(title) between 1 and 200),
-  due_date     date not null,                 -- first (or only) day it is due
+  due_date     date,                          -- first (or only) day it is due; empty = "Eventually"
   due_time     time,                          -- optional "done by" time
   recurrence   text not null default 'none'
                check (recurrence in ('none','daily','weekdays','weekly','monthly')),
@@ -17,6 +17,8 @@ create table if not exists public.tasks (
   done         boolean not null default false,-- only used for one-off tasks
   created_at   timestamptz not null default now()
 );
+-- Set up before undated tasks existed? Run this line once (safe to repeat).
+alter table public.tasks alter column due_date drop not null;
 create index if not exists tasks_user_idx on public.tasks (user_id);
 
 -- ─────────────────────── Completions ───────────────────────

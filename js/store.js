@@ -107,6 +107,7 @@ export function createLocalStore() {
         mk('Feed the goats', { recurrence: 'daily', due_time: '08:00' }),
         mk('Write the weekly saga', { recurrence: 'weekly', repeat_days: [new Date().getDay()] }),
         mk('Mend the longship sail', { due_date: addDays(t, 2) }),
+        mk('Carve a new drinking horn', { due_date: null }),
       ],
       completions: [],
       flags: {},

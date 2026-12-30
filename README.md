@@ -4,6 +4,7 @@ A to-do list where a viking chops each finished task into firewood. When the day
 work is done he relaxes by the fire, and you can click the fire to see everything you did.
 
 - **Today**: the viking scene and a scroll of today's tasks. Check one off and he chops it.
+  Tasks with no due date wait below under **Eventually**: chopping one counts toward today, but they never keep the day from being finished.
 - **Calendar**: month view of every task, including repeating ones. Tap a day to see, add or check off tasks.
 - **Chronicle**: what you finished by day, week, month or year, with charts. Tap a bar to drill in.
 
