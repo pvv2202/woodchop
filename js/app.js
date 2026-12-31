@@ -451,7 +451,8 @@ function bindUI() {
     e.preventDefault();
     const input = e.target.title;
     const title = input.value.trim();
-    if (!title) { openTaskSheet({ date: due() }); return; }
+    // Nothing typed: today's box opens the full form, Eventually has no options to offer.
+    if (!title) { if (due()) openTaskSheet(); else input.focus(); return; }
     input.value = '';
     try { await S.store.addTask({ title, due_date: due(), due_time: null, recurrence: 'none', repeat_days: [], repeat_until: null }); await refreshTasks(); }
     catch (err) { fail(err); input.value = title; }
